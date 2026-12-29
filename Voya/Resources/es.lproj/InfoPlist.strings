@@ -1,0 +1,4 @@
+"NSLocationWhenInUseUsageDescription" = "Voya usa tu ubicación para completar el origen y enviarte un auto autónomo.";
+"CFBundleDisplayName" = "Voya";
+"NSCameraUsageDescription" = "Voya usa la cámara para escanear el código QR de la pantalla de la cabina durante el viaje.";
+"NSLocationAlwaysAndWhenInUseUsageDescription" = "Voya usa tu ubicación durante el viaje para mantener el auto y el progreso actualizados, incluso con la app en segundo plano.";

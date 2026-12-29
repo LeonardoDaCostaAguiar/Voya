@@ -1,0 +1,83 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: Build and Test
+    runs-on: [self-hosted, macOS, ARM64]
+    timeout-minutes: 60
+    env:
+      SCHEME: Voya
+      RESULT_BUNDLE: build/Voya.xcresult
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Every Swift file belongs to its target
+        run: python3 .github/scripts/check-target-membership.py
+
+      - name: Select installed Xcode
+        run: |
+          XCODE_APP=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -n 1)
+          if [ -z "$XCODE_APP" ]; then
+            echo "No Xcode found in /Applications"
+            exit 1
+          fi
+          echo "Using $XCODE_APP"
+          echo "DEVELOPER_DIR=$XCODE_APP/Contents/Developer" >> "$GITHUB_ENV"
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Select simulator
+        run: bash .github/scripts/select-simulator.sh
+
+      - name: Build and test
+        run: |
+          set -o pipefail
+          rm -rf build
+          mkdir -p build
+          if [ -z "$DESTINATION" ]; then
+            echo "::error::No simulator destination was selected. See the Select simulator step."
+            exit 1
+          fi
+          echo "Building and testing on: $DESTINATION"
+          xcodebuild test \
+            -project Voya.xcodeproj \
+            -scheme "$SCHEME" \
+            -destination "$DESTINATION" \
+            -resultBundlePath "$RESULT_BUNDLE" \
+            -enableCodeCoverage YES \
+            -parallel-testing-enabled YES \
+            -parallel-testing-worker-count 2 \
+            -test-timeouts-enabled YES \
+            -default-test-execution-time-allowance 300 \
+            -maximum-test-execution-time-allowance 600 \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Test failure summary
+        if: always()
+        run: python3 .github/scripts/test-summary.py "$RESULT_BUNDLE" || true
+
+      - name: Coverage report
+        if: always()
+        run: |
+          if [ -d "$RESULT_BUNDLE" ]; then
+            xcrun xccov view --report "$RESULT_BUNDLE" || echo "Coverage unavailable because the test run did not finish"
+          else
+            echo "No result bundle to report coverage from"
+          fi
+
